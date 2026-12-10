@@ -24,11 +24,13 @@ fetch_config.set("DEFAULT", "DOWNLOAD_TIMEOUT", "15")
 load_dotenv()
 
 # Pick a current Flash model name from aistudio.google.com and put it here
-MODEL = "gemini-4-hydrogen"
+MODEL = "gemini-3.5-flash-lite"#
+ 
 
 FEEDS = [
     "https://www.nature.com/natbiomedeng.rss",
-    "https://medicalxpress.com/rss-feed/",
+    "https://medicalxpress.com/rss-feed/biomedical-technology-news/",
+    "https://www.frontiersin.org/journals/medical-engineering/rss"
 ]
 
 SENT_FILE = Path("sent.json")
@@ -102,6 +104,18 @@ def get_full_text(article):
         print(f"  Full-text fetch failed: {e}")
     print("  Using RSS snippet only (full text unavailable)")
     return article["summary"]
+
+TECH_WORDS = {
+    "device", "implant", "sensor", "wearable", "nanoparticle", "scaffold",
+    "biomaterial", "hydrogel", "algorithm", "machine learning", "AI",
+    "prosthe", "stimulat", "microneedle", "bioprint", "3D-print", "catheter",
+    "CRISPR", "organoid", "biosensor", "imaging", "robot", "patch", "chip",
+    "engineered", "platform", "delivery system",
+}
+
+def looks_technical(article):
+    blob = (article["title"] + " " + article["summary"]).lower()
+    return any(w.lower() in blob for w in TECH_WORDS)
 
 # ---------- history ----------
 def load_sent():
@@ -189,7 +203,7 @@ if __name__ == "__main__":
     articles = fetch_articles()
     sent = load_sent()
 
-    fresh = [a for a in articles if a["link"] and a["link"] not in sent]
+    fresh = [a for a in articles if a["link"] and a["link"] not in sent and looks_technical(a)]
     random.shuffle(fresh)
 
     winner = None
@@ -199,6 +213,10 @@ if __name__ == "__main__":
         article["text"] = get_full_text(article)
         print(f"  got {len(article['text'])} characters, asking Gemini...")
         result = summarise(article)
+        if result is None:
+            print("  -> API FAILURE (not a rejection), skipping")
+            time.sleep(5)
+            continue
         print("  Gemini responded.")
         if result is not None:
             sent.add(article["link"])  # only mark as seen if the model actually judged it
